@@ -23,6 +23,9 @@ jobs:
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
         if: runner.environment == 'github-hosted'
 
+      - name: Startup health regression controls (no Java required)
+        run: python3 -m unittest discover -s tests -p test_startup_controls.py -v
+
       - name: Provision resources + compile validator
         run: nix develop .#ci -c bash mcp-server/setup.sh
 
