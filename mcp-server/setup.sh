@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup for the sysml MCP server. Idempotent — safe to re-run.
 #   1. Provision the SysML v2 Pilot kernel fat jar     -> .runtime/  (curl, no auth)
-#   2. Provision the SysML v2 standard library         -> .runtime/sysml.library (shallow git clone)
+#   2. Provision the SysML v2 standard library         -> .runtime/sysml.library (sparse, shallow git fetch)
 #   3. Compile the warm validator server against the jar.
 # Everything lands in a plugin-local `.runtime/` (gitignored), so no machine-specific paths and
 # nothing to clean up outside the plugin. Requires: java/javac 21+, python3 >=3.10, curl, git, unzip.
@@ -36,12 +36,17 @@ if [[ ! -f "$JAR" ]]; then
 fi
 echo "Kernel jar: $JAR"
 
-# 2. Standard library — shallow clone of the Release repo, copy the sysml.library subtree.
+# 2. Standard library — the sysml.library folder of the Release repo, at the pinned commit.
 if [[ ! -d "$LIBRARY_PATH" ]]; then
   echo "Provisioning SysML v2 standard library (pinned to ${LIBRARY_COMMIT})..."
   tmpdir="$(mktemp -d)"
-  git clone "https://github.com/${LIBRARY_REPO}.git" "$tmpdir/release"
-  git -C "$tmpdir/release" checkout "$LIBRARY_COMMIT"
+  # Only this folder at this commit (~2 MB). A full clone is the repository's whole history (over
+  # 600 MB), which a slow connection drops before it finishes.
+  git init -q "$tmpdir/release"
+  git -C "$tmpdir/release" remote add origin "https://github.com/${LIBRARY_REPO}.git"
+  git -C "$tmpdir/release" sparse-checkout set --no-cone '/sysml.library/'
+  git -C "$tmpdir/release" fetch -q --depth 1 --filter=blob:none origin "$LIBRARY_COMMIT"
+  git -C "$tmpdir/release" checkout -q FETCH_HEAD
   cp -r "$tmpdir/release/sysml.library" "$LIBRARY_PATH"
   rm -rf "$tmpdir"
 fi
